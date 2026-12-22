@@ -194,15 +194,20 @@ enum OddOneOut {
     static func round(for base: String, excluding used: Set<String>) -> OddOneOutRound? {
         let thesaurus = Thesaurus.shared
         // A leggazdagabb jelentés, hogy a 3 szó tényleg egymás rokona legyen.
-        let sense = thesaurus.senses(for: base)
-            .map { $0.map(Thesaurus.clean).filter { Thesaurus.isPlainWord($0) && $0 != base && $0.count >= 3 && $0.count <= 14 } }
-            .max { $0.count < $1.count } ?? []
+        let cleanedSenses: [[String]] = thesaurus.senses(for: base).map { sense in
+            sense.map { Thesaurus.clean($0) }.filter { word in
+                Thesaurus.isPlainWord(word) && word != base && word.count >= 3 && word.count <= 14
+            }
+        }
+        let sense: [String] = cleanedSenses.max { $0.count < $1.count } ?? []
         let group = Array(Set(sense).subtracting(used).shuffled().prefix(3))
         guard group.count == 3 else { return nil }
 
-        let related = Set(plainSynonyms(base) + thesaurus.appearsIn(base).map(Thesaurus.clean)
-                          + group.flatMap(plainSynonyms) + group)
-        let foldedRelated = Set(related.map(TextTools.stripAccents))
+        var related = Set<String>(plainSynonyms(base))
+        related.formUnion(thesaurus.appearsIn(base).map { Thesaurus.clean($0) })
+        related.formUnion(group.flatMap { plainSynonyms($0) })
+        related.formUnion(group)
+        let foldedRelated = Set<String>(related.map { TextTools.stripAccents($0) })
         for odd in thesaurus.practiceCandidates(count: 20, excluding: used.union(related), minLength: 4,
                                                 maxLength: 12, minSynonyms: 3) {
             guard odd != base, !foldedRelated.contains(TextTools.stripAccents(odd)) else { continue }
