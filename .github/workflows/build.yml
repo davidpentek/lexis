@@ -1,0 +1,79 @@
+name: Build Lexis.ipa
+
+# Minden push a main ágra (vagy kézi indítás) lefordítja az appot aláírás nélkül,
+# és kiadásként (Release) feltölti a Lexis.ipa-t + a SideStore-forrást.
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Xcode kiválasztása
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_16*.app | sort -V | tail -1)
+          echo "Xcode: $XCODE"
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+
+      - name: Fordítás (aláírás nélkül)
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project Elme.xcodeproj \
+            -target Elme \
+            -configuration Release \
+            -sdk iphoneos \
+            SYMROOT="$PWD/build" \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            | tee xcodebuild.log | grep -E "error:|warning: .*deprecated|BUILD (SUCCEEDED|FAILED)" || true
+          test -d build/Release-iphoneos/Elme.app
+
+      - name: Fordítási hibák
+        if: failure()
+        run: grep -E "error:" xcodebuild.log | sort -u | head -50 || true
+
+      - name: IPA csomagolása
+        id: pack
+        run: |
+          mkdir -p Payload dist
+          cp -R build/Release-iphoneos/Elme.app Payload/
+          zip -qry dist/Lexis.ipa Payload
+          VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Payload/Elme.app/Info.plist)
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "size=$(stat -f%z dist/Lexis.ipa)" >> "$GITHUB_OUTPUT"
+          echo "date=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
+      - name: SideStore-forrás
+        run: |
+          python3 scripts/make_source.py \
+            --repo "${{ github.repository }}" \
+            --version "${{ steps.pack.outputs.version }}" \
+            --build "${{ github.run_number }}" \
+            --size "${{ steps.pack.outputs.size }}" \
+            --date "${{ steps.pack.outputs.date }}" \
+            --notes "$(git log -1 --pretty=%s)" \
+            > dist/source.json
+
+      - name: Kiadás
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v${{ steps.pack.outputs.version }}-${{ github.run_number }}"
+          gh release create "$TAG" dist/Lexis.ipa dist/source.json \
+            --title "Lexis ${{ steps.pack.outputs.version }} (${{ github.run_number }})" \
+            --notes "$(git log -1 --pretty=%B)" \
+            --latest

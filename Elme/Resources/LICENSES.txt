@@ -1,0 +1,16 @@
+Elme – harmadik féltől származó adatok
+
+words.txt
+  Forrás: Magyar Ispell helyesírási szótár 1.9 (hu_HU.dic), LibreOffice dictionaries
+  (c) Németh László és Godó Ferenc
+  Licenc: MPL 2.0 vagy LGPL 3+
+  A fájl a szótár kisbetűs szótöveit tartalmazza, ragozási jelölők nélkül.
+
+thesaurus.tsv
+  Forrás: Open Source Hungarian Thesaurus 1.0 (th_hu_HU_v2.dat), LibreOffice dictionaries
+  (c) 2009 Németh László
+  Licenc: GNU GPL 2
+  A fájl a névnapi és szimbólum-bejegyzések nélküli, tabulátorral tagolt átirat.
+
+Wikiszótár (hu.wiktionary.org) – futásidőben lekérve, nem része az appnak
+  Licenc: CC BY-SA 4.0
